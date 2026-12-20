@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <meta name="theme-color" content="#101215" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="/icon.svg" width="36" alt="" /><b id="brand"></b
+      ><span id="subtitle"></span>
+      <div class="grow"></div>
+      <button id="info"></button><button id="lang"></button>
+    </header>
+    <main>
+      <div id="heading">
+        <h1></h1>
+        <nav id="modes"></nav>
+      </div>
+      <div class="layout">
+        <section id="world">
+          <div id="scene">
+            <div id="hud"><span id="state"></span><span id="phase"></span></div>
+            <div id="tools">
+              <button id="ghost"></button><button id="camera"></button
+              ><button id="expand"></button>
+            </div>
+            <div id="readout">
+              <span id="robot"></span><span id="height"></span>
+            </div>
+            <div id="tip"></div>
+          </div>
+          <div id="player">
+            <button id="start" class="primary" disabled></button
+            ><button id="reset"></button>
+            <input
+              type="range"
+              min="0"
+              max="120"
+              value="0"
+              id="time"
+              disabled
+            /><span id="stamp"></span>
+            <button id="speed"></button>
+          </div>
+        </section>
+        <aside>
+          <section id="setup">
+            <h2 id="arena"></h2>
+            <div id="object"></div>
+            <div id="params"></div>
+            <div id="controls"></div>
+          </section>
+          <section id="compare">
+            <h2 id="versus"></h2>
+            <div id="options"></div>
+            <p id="explain"></p>
+          </section>
+        </aside>
+        <section id="path">
+          <div class="line">
+            <h2 id="wiring"></h2>
+            <span id="tag"></span>
+          </div>
+          <div id="circuit"></div>
+        </section>
+      </div>
+      <section id="results">
+        <div class="line">
+          <h2 id="records"></h2>
+          <div class="grow"></div>
+          <button id="clear"></button><button id="save"></button>
+        </div>
+        <div id="data"></div>
+      </section>
+    </main>
+    <dialog>
+      <form method="dialog"><button id="exit"></button></form>
+      <div id="guide"></div>
+    </dialog>
+  </body>
+</html>
