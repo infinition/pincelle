@@ -3,6 +3,7 @@
 from pathlib import Path
 import mujoco as mj
 import numpy as np
+from circuit import Reflex
 from scipy.optimize import least_squares
 from functools import lru_cache
 
@@ -38,7 +39,8 @@ def ik(radius, height):
 
 
 SIZES = [15, 18, 22]
-HOME = ik(0.185, 0.078)
+HOME_RAD = 0.185
+HOME = ik(HOME_RAD, 0.078)
 HOME[0] = -0.5
 HOME[-1] = 0.65
 
@@ -79,76 +81,100 @@ def wrist_error(d):
     return (d.qpos[6:8] - centre) * 1000
 
 
-def update(weights, eta, size, error, success):
-    # Two bias neurons and one linear output on one-hot diameter features.
-    # Visual delta rule and tactile closure reflex operate at different scales.
-    out = np.array(weights, dtype=float)
-    out[:2] = np.clip(out[:2] + eta * error, -40, 40)
-    if np.linalg.norm(error) < 5 and not success:
-        i = SIZES.index(size) + 2
-        out[i] = min(0.30, out[i] + eta * 0.14)
-    return out.round(5).tolist()
+def contacts(m, d):
+    sphere = m.geom("sphere").id
+    touching = set()
+    for c in d.contact:
+        if sphere in c.geom:
+            touching.update(m.geom_bodyid[c.geom])
+    return int(m.body("gripper").id in touching) + int(
+        m.body("moving_jaw_so101_v1").id in touching
+    )
 
 
-def run(size, r, p, dx, dy, weights, eta):
+def run(size, r, p, dx=0, dy=0, weights=(0, 0), eta=0, cut="none", color="red"):
     m, d = start(size, r, p)
-    rad, pan = motor(sense(d, dx, dy) + weights[:2])
-    jaw = 0.38 - weights[2 + SIZES.index(size)]
     frames = [pose(d)]
-    prev = HOME
-    # All times in samples of 30 ms. The controller does not attach the ball.
-    path = [
-        ("aim", 22, rad, 0.068, pan, 0.65),
-        ("lower", 24, rad, 0.012, pan, 0.65),
-        ("grasp", 16, rad, 0.012, pan, jaw),
-        ("lift", 23, rad, 0.077, pan, jaw),
-        ("hold", 12, rad, 0.077, pan, jaw),
-        ("lower", 20, rad, 0.012, pan, jaw),
-        ("release", 11, rad, 0.012, pan, 0.65),
-        ("return", 21, rad, 0.068, pan, 0.65),
-        ("return", 24, 0.185, 0.078, HOME[0], 0.65),
-    ]
     phases = []
-    held = []
-    for phase, steps, radius, h, a, j in path:
-        target = ik(radius, h).copy()
-        target[0] = a
-        target[-1] = j
-        for t in range(1, steps + 1):
-            d.ctrl[:] = prev + (target - prev) * (0.5 - 0.5 * np.cos(np.pi * t / steps))
-            mj.mj_step(m, d, nstep=15)
-            mj.mj_forward(m, d)
-            frames.append(pose(d))
-            if phase == "hold":
-                grip = any(
-                    m.nbody - 1 in c and any(b in (6, 7) for b in c)
-                    for c in m.geom_bodyid[d.contact.geom]
-                )
-                held.append(grip and d.qpos[8] - size / 1000 > 0.04)
-        if phase == "aim":
+    signals = []
+    # Static colour opponent channel, ideal segmented observation.
+    rgb = {"red": (1, 0.06, 0.02), "blue": (0.02, 0.3, 1)}[color]
+    brain = Reflex(cut)
+    orient = brain.step(rgb, False, False, 0)[0]
+    rad, pan = motor(sense(d, dx, dy) + weights) if orient else (HOME_RAD, HOME[0])
+    x, h, a, j = HOME_RAD, 0.078, HOME[0], 0.65
+    held = 0
+    error = None
+    for _ in range(120):
+        # Threshold units with recurrent excitation. No clock input, keyframes
+        # or trajectory lookup. Their transient state dies with this episode.
+        matched = (
+            abs(d.qpos[0] - pan) < 0.012
+            and abs(
+                np.hypot(*(d.site("gripperframe").xpos[:2] - [AXIS, 0])) + AXIS - rad
+            )
+            < 0.002
+        )
+        low = d.site("gripperframe").xpos[2] < 0.020
+        touch = contacts(m, d)
+        orient, lower, close, lift = brain.step(rgb, matched, low, touch)
+        if lower and error is None:
             error = wrist_error(d)
-        phases.append([phase, len(frames) - 1])
-        prev = target
-    success = all(held)
+        # Position servo, with rate limits for the arm and jaw.
+        x += np.clip(rad - x, -0.003, 0.003)
+        a += np.clip(pan - a, -0.043, 0.043)
+        goal = 0.078 if lift or not (lower or close) else 0.012
+        h += np.clip(goal - h, -0.0035, 0.0035)
+        if close:
+            j = max(0.12, j - 0.028)
+        q = ik(round(float(x), 6), round(float(h), 6)).copy()
+        q[0] = a
+        q[-1] = j
+        d.ctrl[:] = q
+        mj.mj_step(m, d, nstep=15)
+        mj.mj_forward(m, d)
+        frames.append(pose(d))
+        contact = contacts(m, d)
+        ok = contact > 0 and d.qpos[8] - size / 1000 > 0.04
+        held = held + 1 if ok else 0
+        signals.append([int(orient), int(lower), int(close), contact, int(lift)])
+        phase = (
+            "hold"
+            if ok
+            else "lift"
+            if lift
+            else "grasp"
+            if close
+            else "lower"
+            if lower
+            else "aim"
+            if orient
+            else "idle"
+        )
+        if phases and phases[-1][0] == phase:
+            phases[-1][1] += 1
+        else:
+            phases.append([phase, len(frames) - 1])
+    if error is None:
+        error = wrist_error(d)
+    updated = np.clip(weights + eta * error, -40, 40) if orient else np.asarray(weights)
     return dict(
         frames=frames,
         phases=phases,
-        success=success,
+        signals=signals,
+        success=held >= 12,
         delta=error.round(3).tolist(),
         error=round(float(np.linalg.norm(error)), 3),
-        jaw=round(jaw, 5),
-        next=update(weights, eta, size, error, success),
+        next=updated.round(5).tolist(),
     )
 
 
 def trial(settings):
     a = settings
     vals = [a[k] for k in ["size", "r", "p", "dx", "dy", "eta"]] + a["weights"]
-    bounds = (
-        [(15, 22), (0.19, 0.235), (-0.8, 0.8), (-30, 30), (-30, 30), (0, 1)]
-        + [(-40, 40)] * 2
-        + [(0, 0.3)] * 3
-    )
+    bounds = [(15, 22), (0.19, 0.235), (-0.8, 0.8), (-30, 30), (-30, 30), (0, 1)] + [
+        (-40, 40)
+    ] * 2
     if (
         a["size"] not in SIZES
         or len(vals) != len(bounds)
@@ -158,8 +184,20 @@ def trial(settings):
         )
     ):
         raise ValueError
+    if a.get("mode") == "birth":
+        cut = a["cut"]
+        color = a["color"]
+        if cut not in ("vision", "near", "touch", "none") or color not in (
+            "red",
+            "blue",
+        ):
+            raise ValueError
+        return dict(
+            active=run(*vals[:5], color=color),
+            fixed=run(*vals[:5], cut=cut, color=color),
+        )
     args = vals[:5]
-    fixed = run(*args, [0] * 5, 0)
+    fixed = run(*args, [0] * 2, 0)
     active = run(*args, a["weights"], a["eta"])
     return dict(active=active, fixed=fixed)
 

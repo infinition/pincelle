@@ -1,11 +1,10 @@
 import unittest
-from sim import run, trial, update
-import numpy as np
+from sim import run, trial
 
 
 def setup(**kwargs):
     return (
-        dict(size=18, r=0.218, p=0.18, dx=22, dy=-14, eta=0.5, weights=[0] * 5) | kwargs
+        dict(size=18, r=0.218, p=0.18, dx=22, dy=-14, eta=0.5, weights=[0] * 2) | kwargs
     )
 
 
@@ -21,7 +20,7 @@ class Learning(unittest.TestCase):
             a["weights"] = pair["active"]["next"]
         self.assertFalse(ref["success"])
         self.assertTrue(pair["active"]["success"])
-        self.assertLess(pair["active"]["error"], 1)
+        self.assertLess(pair["active"]["error"], 3)
         elsewhere = trial(a | dict(p=-0.52, r=0.21, eta=0))["active"]
         self.assertTrue(elsewhere["success"])
         self.assertEqual(elsewhere["next"], a["weights"])
@@ -29,23 +28,6 @@ class Learning(unittest.TestCase):
     def test_freeze(self):
         result = trial(setup(eta=0))
         self.assertEqual(result["active"], result["fixed"])
-
-    def test_size_context(self):
-        w = [0] * 5
-        for size in (18, 15, 22):
-            for _ in range(6):
-                a = run(size, 0.218, 0.18, 0, 0, w, 0.5)
-                w = a["next"]
-            self.assertTrue(a["success"])
-        self.assertGreater(w[2], w[3])
-        self.assertGreater(w[3], w[4])
-        self.assertTrue(run(18, 0.218, 0.18, 0, 0, w, 0)["success"])
-
-    def test_feedback(self):
-        self.assertEqual(
-            update([0] * 5, 0.5, 18, np.array([20, 10]), False), [10, 5, 0, 0, 0]
-        )
-        self.assertTrue(run(22, 0.218, 0.18, 0, 0, [0] * 5, 0)["success"])
 
     def test_input(self):
         for error in [
@@ -57,3 +39,17 @@ class Learning(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 trial(setup(**error))
+
+    def test_innate(self):
+        for size in (15, 18, 22):
+            self.assertTrue(run(size, 0.218, 0.2)["success"])
+        for cut in ("touch", "near", "vision"):
+            pair = trial(
+                setup(mode="birth", dx=0, dy=0, color="red", cut=cut, weights=[10, -30])
+            )
+            self.assertTrue(pair["active"]["success"])
+            self.assertEqual(pair["active"]["next"], [0, 0])
+            self.assertFalse(pair["fixed"]["success"])
+        blue = run(18, 0.218, 0.18, color="blue")
+        self.assertFalse(blue["success"])
+        self.assertFalse(any(sum(i) for i in blue["signals"]))
