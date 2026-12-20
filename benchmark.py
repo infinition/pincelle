@@ -25,7 +25,7 @@ def benchmark(n=60):
             row[label] = int(run(size, r, p, **overrides)["success"])
         rows.append(row)
     with (Path(__file__).parent / "docs/benchmark.csv").open("w") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     print({k: sum(r[k] for r in rows) for k in conditions})
