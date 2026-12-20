@@ -1,0 +1,6 @@
+Pincelle includes the unmodified SO-101 follower XML and STL assets from
+FluidHorizon/work/so101. Upstream: TheRobotStudio/SO-ARM100, Simulation/SO101,
+revision 141aea7bcac2744d92998e30268c413202a56f96, Apache License 2.0
+(see model/SO101-LICENSE.txt). Geometry is recoloured in the viewer.
+The inverse kinematics and simulation setup adapt FluidHorizon/fluidhorizon/cube.py
+and env.py (Copyright (c) 2026 infinition, MIT, see LICENSE).
