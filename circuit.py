@@ -72,6 +72,9 @@ class Sparse:
 
     def step(self, rgb, matched, low, touch):
         r, g, b = rgb
-        sensors = [r - 0.5 * (g + b) > 0.4, matched, low, touch == 2]
+        return self.step_sensors(r - 0.5 * (g + b) > 0.4, matched, low, touch)
+
+    def step_sensors(self, present, matched, low, touch):
+        sensors = [present, matched, low, touch == 2]
         self.state = self.w[:, :4] @ sensors + self.w[:, 4] * self.state >= self.t
         return self.state
