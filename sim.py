@@ -18,6 +18,7 @@ def world(size=18):
 <compiler meshdir="{MODEL}/assets" angle="radian"/>
 <option timestep=".002" integrator="implicitfast" cone="elliptic" impratio="50"/>
 <worldbody>
+<camera name="overhead" pos=".18 0 .7" projection="orthographic" fovy=".4"/>
 <geom name="table" type="plane" size="1 1 .01"/>
 <body name="ball"><freejoint/><geom name="sphere" type="sphere" size="{size / 1000}" mass=".035" priority="1" friction="1 .005 .0001" solref=".004 1" condim="6"/></body>
 </worldbody></mujoco>""")
@@ -105,6 +106,7 @@ def run(
     *,
     code=None,
     record=True,
+    observation=None,
 ):
     m, d = start(size, r, p)
     frames = [pose(d)] if record else []
@@ -114,7 +116,12 @@ def run(
     # Static colour opponent channel, ideal segmented observation.
     rgb = {"red": (1, 0.06, 0.02), "blue": (0.02, 0.3, 1)}[color]
     brain = Reflex(cut) if code is None else Sparse(code, cut)
-    rad, pan = motor(sense(d, dx, dy) + weights)
+    if observation is None:
+        estimate = sense(d, dx, dy)
+    else:
+        estimate, rgb = observation
+        estimate = np.asarray(estimate) + [dx, dy]
+    rad, pan = motor(estimate + weights)
     x, h, a, j = HOME_RAD, 0.078, HOME[0], 0.65
     held = 0
     error = None
