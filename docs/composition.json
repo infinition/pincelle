@@ -1,0 +1,76 @@
+{
+  "count": 1849,
+  "design": [
+    {
+      "scene": [
+        18,
+        0.218,
+        0.2,
+        0.218,
+        -0.55
+      ],
+      "simulations": 140,
+      "survivors": 62
+    },
+    {
+      "scene": [
+        15,
+        0.206,
+        -0.63,
+        0.222,
+        0.52
+      ],
+      "simulations": 10,
+      "survivors": 51
+    },
+    {
+      "scene": [
+        22,
+        0.232,
+        0.67,
+        0.193,
+        -0.38
+      ],
+      "simulations": 9,
+      "survivors": 25
+    },
+    {
+      "scene": [
+        18,
+        0.192,
+        -0.37,
+        0.233,
+        0.76
+      ],
+      "simulations": 3,
+      "survivors": 7
+    }
+  ],
+  "grasp": [
+    1,
+    10,
+    6,
+    7
+  ],
+  "edges": 3,
+  "ties": 1,
+  "code": [
+    37,
+    11
+  ],
+  "rules": {
+    "redirect": {
+      "inputs": [
+        "touch",
+        "high"
+      ],
+      "latch": false
+    },
+    "open": {
+      "inputs": [
+        "atGoal"
+      ],
+      "latch": false
+    }
+  }
+}

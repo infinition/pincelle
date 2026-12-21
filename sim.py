@@ -11,6 +11,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from circuit import Reflex, Sparse
+from composition import Gates
 
 MODEL = Path(__file__).resolve().parent / "model"
 AXIS = 0.0388353
@@ -98,6 +99,20 @@ def contacts(m, d):
     )
 
 
+def xy(radius, pan):
+    return np.array(
+        [AXIS + (radius - AXIS) * np.cos(pan), -(radius - AXIS) * np.sin(pan)]
+    )
+
+
+def aligned(d, rad, pan):
+    return (
+        abs(d.qpos[0] - pan) < 0.012
+        and abs(np.hypot(*(d.site("gripperframe").xpos[:2] - [AXIS, 0])) + AXIS - rad)
+        < 0.002
+    )
+
+
 def run(
     size,
     r,
@@ -112,6 +127,8 @@ def run(
     code=None,
     record=True,
     observation=None,
+    destination=None,
+    wiring=(0, 0),
 ):
     m, d = start(size, r, p)
     frames = [pose(d)] if record else []
@@ -130,16 +147,20 @@ def run(
     x, h, a, j = HOME_RAD, 0.078, HOME[0], 0.65
     held = 0
     error = None
-    for tick in range(1, 121):
+    placing = destination is not None
+    if placing:
+        goal_xy = xy(*destination)
+        target = motor(1000 * goal_xy)
+        gates = Gates(wiring)
+    inputs, outputs = [], []
+    raised = False
+    peak = 0.0
+    settled = 0
+    last_touch_distance = None
+    for tick in range(1, 181 if placing else 121):
         # Threshold units with recurrent excitation. No clock input, keyframes
         # or trajectory lookup. Their transient state dies with this episode.
-        matched = (
-            abs(d.qpos[0] - pan) < 0.012
-            and abs(
-                np.hypot(*(d.site("gripperframe").xpos[:2] - [AXIS, 0])) + AXIS - rad
-            )
-            < 0.002
-        )
+        matched = aligned(d, rad, pan)
         low = d.site("gripperframe").xpos[2] < 0.020
         touch = contacts(m, d)
         orient, lower, close, lift = brain.step(rgb, matched, low, touch)
@@ -153,10 +174,25 @@ def run(
         )
         if lower and error is None:
             error = wrist_error(d)
+        aim = (rad, pan)
+        if placing:
+            inputs.append(
+                [
+                    *sensors[-1],
+                    int(d.site("gripperframe").xpos[2] > 0.066),
+                    int(aligned(d, *target)),
+                ]
+            )
+            redirect, release = gates.step(inputs[-1])
+            outputs.append(gates.state)
+            if redirect:
+                aim = target
+            if release:
+                close = False
         # Position servo, with rate limits for the arm and jaw.
         if orient:
-            x += np.clip(rad - x, -0.003, 0.003)
-            a += np.clip(pan - a, -0.043, 0.043)
+            x += np.clip(aim[0] - x, -0.003, 0.003)
+            a += np.clip(aim[1] - a, -0.043, 0.043)
         goal = 0.078 if lift or not lower else 0.012
         h += np.clip(goal - h, -0.0035, 0.0035)
         if close:
@@ -174,6 +210,20 @@ def run(
         contact = contacts(m, d)
         ok = contact > 0 and d.qpos[8] - size / 1000 > 0.04
         held = held + 1 if ok else 0
+        if placing:
+            peak = max(peak, 1000 * d.qpos[8] - size)
+            raised |= bool(ok)
+            if contact:
+                last_touch_distance = float(
+                    np.linalg.norm(d.qpos[6:8] - goal_xy) * 1000
+                )
+            stable = (
+                np.linalg.norm(d.qpos[6:8] - goal_xy) < 0.035
+                and d.qpos[8] < size / 1000 + 0.001
+                and contact == 0
+                and np.linalg.norm(d.qvel[6:9]) < 0.04
+            )
+            settled = settled + 1 if stable else 0
         signals.append([int(orient), int(lower), int(close), contact, int(lift)])
         phase = (
             "hold"
@@ -202,7 +252,15 @@ def run(
         "sensors": sensors,
         "engaged": any(any(s[i] for i in [0, 1, 2, 4]) for s in signals),
         "lift": round(float(1000 * d.qpos[8] - size), 3),
-        "success": held >= 12,
+        "success": raised and settled >= 12 if placing else held >= 12,
+        "inputs": inputs,
+        "gates": outputs,
+        "peak": float(peak),
+        "lastTouch": last_touch_distance,
+        "raised": raised,
+        "distance": float(np.linalg.norm(d.qpos[6:8] - goal_xy) * 1000)
+        if placing
+        else None,
         "delta": error.round(3).tolist(),
         "error": round(float(np.linalg.norm(error)), 3),
         "next": updated.round(5).tolist(),
