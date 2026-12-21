@@ -556,3 +556,21 @@ dialog::backdrop {
     flex-wrap: wrap;
   }
 }
+#snapshot:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+#snapshot canvas {
+  position: static;
+  z-index: auto;
+  cursor: default;
+  border: 1px solid var(--border);
+  width: 100px;
+  height: 100px;
+  border-radius: 8px;
+}
+#snapshot p {
+  margin: 0;
+}

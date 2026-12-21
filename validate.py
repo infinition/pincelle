@@ -16,8 +16,8 @@ N = 96
 SEED = 215031
 
 
-def scenes():
-    rng = np.random.default_rng(SEED)
+def scenes(seed=SEED):
+    rng = np.random.default_rng(seed)
     for i in range(N):
         r, p = rng.uniform([0.19, -0.8], [0.235, 0.8])
         yield (i, SIZES[i % 3], r, p)

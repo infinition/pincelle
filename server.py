@@ -5,6 +5,7 @@ from pathlib import Path
 import json
 import mimetypes
 import sys
+import subprocess
 import webbrowser
 from sim import geometry, trial
 
@@ -71,6 +72,8 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_json(trial(json.loads(self.rfile.read(n))))
         except (ValueError, TypeError, KeyError, OverflowError):
             self.reply(400)
+        except subprocess.SubprocessError:
+            self.reply(503)
 
 
 if __name__ == "__main__":

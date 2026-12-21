@@ -41,6 +41,7 @@ const configs = {
     dy: 0,
     eta: 0,
     cut: "touch",
+    sensor: "normalized",
     color: "red",
   },
   life: {
@@ -51,6 +52,7 @@ const configs = {
     dy: -14,
     eta: 0.5,
     cut: "none",
+    sensor: "ideal",
     color: "red",
   },
 };
@@ -119,6 +121,22 @@ function controls() {
     '</label><div class="choices">' +
     pick("size", [15, 18, 22], c.size) +
     "</div>";
+  el("visionPanel").innerHTML = birth
+    ? '<label for="sensor">' +
+      t.sensor +
+      '</label><select id="sensor">' +
+      ["normalized", "raw", "ideal"]
+        .map((s) => '<option value="' + s + '">' + t[s] + "</option>")
+        .join("") +
+      "</select>"
+    : "";
+  if (birth) {
+    el("sensor").value = c.sensor;
+    el("sensor").onchange = (e) => {
+      c.sensor = e.target.value;
+      reset();
+    };
+  }
   el("params").innerHTML =
     slider("p", -80, 80, 100) +
     slider("r", 190, 235, 1000) +
@@ -128,7 +146,17 @@ function controls() {
     ? '<label for="cut">' +
       t.cut +
       '</label><select id="cut">' +
-      ["touch", "near", "vision", "none"]
+      [
+        "touch",
+        "near",
+        "vision",
+        "redGate",
+        "aligned",
+        "depthLoop",
+        "jawLoop",
+        "none",
+        "manual",
+      ]
         .map((k) => '<option value="' + k + '">' + t[k] + "</option>")
         .join("") +
       "</select>"
@@ -226,8 +254,11 @@ function labels() {
 function results() {
   const rows = history[mode];
   el("save").disabled = el("clear").disabled = !rows.length;
-  const outcome = (r, v) =>
-    r.color === "blue" && !v ? t.reject : t[v ? "success" : "failure"];
+  const outcome = (r, v) => {
+    if (r.detected === false) return t.unseen;
+    if (r.color === "blue") return t.reject;
+    return t[v ? "success" : "failure"];
+  };
   el("data").innerHTML = rows.length
     ? "<table><thead><tr>" +
       t.cols.map((v) => "<th>" + v + "</th>").join("") +
@@ -243,6 +274,8 @@ function results() {
             t[r.color] +
             " · " +
             mm(2 * r.size) +
+            " · " +
+            t[r.sensor] +
             '</td><td class="a">' +
             outcome(r, r.active) +
             '</td><td class="b">' +
@@ -250,7 +283,7 @@ function results() {
             "</td><td>" +
             mm(r.lift) +
             "</td><td>" +
-            (r.color === "blue" ? "∅" : mm(r.error)) +
+            (!r.engaged ? "∅" : mm(r.error)) +
             "</td><td>" +
             t[mode === "birth" ? r.cut : "fixed"] +
             "</td></tr>",
@@ -264,11 +297,16 @@ function paint() {
   const f = clip?.active.frames[n],
     g = clip?.fixed.frames[n];
   view?.show(f, g, c, ghost);
+  if (clip && !el("snapshot").hidden)
+    $("#snapshot p").textContent =
+      t[clip.detected ? "seen" : "unseen"] + " · " + t[c.sensor];
   el("ghost").setAttribute("aria-pressed", String(ghost));
   el("state").textContent = t[state];
   el("phase").textContent = clip
     ? t[clip.active.phases.find((p) => p[1] >= n)[0]]
-    : t.zero;
+    : mode === "birth"
+      ? t.zero
+      : t.life;
   el("height").textContent =
     t.height + " " + mm(f ? Math.max(0, 1000 * f[51] - c.size) : 0);
   el("tip").hidden = !!clip;
@@ -312,6 +350,7 @@ function reset() {
   state = "waiting";
   frame = 0;
   clip = null;
+  el("snapshot").hidden = true;
   paint();
   updateSliders();
 }
@@ -360,6 +399,16 @@ el("start").onclick = async () => {
     const data = await res.json();
     if (token !== version) return;
     clip = data;
+    if (data.preview) {
+      const pixels = Uint8ClampedArray.from(atob(data.preview), (x) =>
+        x.charCodeAt(0),
+      );
+      $("#snapshot canvas")
+        .getContext("2d")
+        .putImageData(new ImageData(pixels, 320, 320), 0, 0);
+      el("snapshot").hidden = false;
+      delete clip.preview;
+    }
     const a = data.active,
       b = data.fixed,
       rows = history[mode];
@@ -369,6 +418,8 @@ el("start").onclick = async () => {
       weights: query.weights.join("/"),
       id: rows.length + 1,
       active: a.success,
+      detected: data.detected ?? true,
+      engaged: a.engaged,
       fixed: b.success,
       lift: Math.max(0, a.frames.at(-1)[51] * 1000 - c.size),
       error: a.error,

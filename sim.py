@@ -1,6 +1,9 @@
 """SO-101 kinematics and world adapted from FluidHorizon (MIT, infinition)."""
 
 from pathlib import Path
+import subprocess
+import sys
+import json
 import mujoco as mj
 import numpy as np
 from circuit import Reflex, Sparse
@@ -204,6 +207,38 @@ def run(
     )
 
 
+@lru_cache(maxsize=1)
+def selected():
+    return json.loads((MODEL.parent / "docs/discovery.json").read_text())["code"]
+
+
+@lru_cache(maxsize=32)
+def capture(size, r, p, color, normalized):
+    # GLFW on macOS must run on the main thread. Isolate it from HTTP threads.
+    completed = subprocess.run(
+        [sys.executable, str(MODEL.parent / "camera.py"), "--capture"],
+        input=json.dumps([size, r, p, color, normalized]),
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=15,
+    )
+    return json.loads(completed.stdout)
+
+
+CUTS = {
+    "vision": (0, 0),
+    "redGate": (1, 0),
+    "aligned": (1, 1),
+    "depthLoop": (1, 4),
+    "near": (2, 2),
+    "jawLoop": (2, 4),
+    "touch": (3, 3),
+    "none": "none",
+    "manual": "none",
+}
+
+
 def trial(settings):
     a = settings
     vals = [a[k] for k in ["size", "r", "p", "dx", "dy", "eta"]] + a["weights"]
@@ -219,22 +254,41 @@ def trial(settings):
         )
     ):
         raise ValueError
+    if a.get("mode", "life") not in ("birth", "life"):
+        raise ValueError
+    code = selected()
     if a.get("mode") == "birth":
+        sensor = a.get("sensor", "ideal")
         cut = a["cut"]
         color = a["color"]
-        if cut not in ("vision", "near", "touch", "none") or color not in (
-            "red",
-            "blue",
+        if (
+            cut not in CUTS
+            or color not in ("red", "blue")
+            or sensor not in ("ideal", "raw", "normalized")
         ):
             raise ValueError
+        obs, preview = (
+            (None, None)
+            if sensor == "ideal"
+            else capture(*vals[:3], color, sensor == "normalized")
+        )
+        common = dict(color=color, observation=obs)
         return dict(
-            active=run(*vals[:5], color=color),
-            fixed=run(*vals[:5], cut=cut, color=color),
+            active=run(*vals[:5], code=code, **common),
+            fixed=run(
+                *vals[:5],
+                code=None if cut == "manual" else code,
+                cut=CUTS[cut],
+                **common,
+            ),
+            detected=obs is None or any(obs[1]),
+            preview=preview,
         )
     args = vals[:5]
-    fixed = run(*args, [0] * 2, 0)
-    active = run(*args, a["weights"], a["eta"])
-    return dict(active=active, fixed=fixed)
+    return dict(
+        active=run(*args, a["weights"], a["eta"], code=code),
+        fixed=run(*args, code=code),
+    )
 
 
 def geometry():
