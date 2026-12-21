@@ -1,10 +1,12 @@
 """Enumerate the sparse family using deterministic closed-loop trace equivalence."""
 
-from pathlib import Path
 import json
 from itertools import product
+from pathlib import Path
+
 import numpy as np
-from circuit import RULES, SPARSE_W, SPARSE_T
+
+from circuit import RULES, SPARSE_T, SPARSE_W
 from sim import run
 
 # Design conditions only. No test cases or reference traces enter the search.
@@ -53,10 +55,10 @@ def filter_scene(codes, scene):
 
 def discover():
     codes = np.array(list(product(range(len(RULES)), repeat=4)), dtype=np.int8)
-    report = dict(count=len(codes), design=[])
+    report = {"count": len(codes), "design": []}
     for scene in DESIGN:
         codes, replays = filter_scene(codes, scene)
-        row = dict(scene=scene, simulations=replays, survivors=len(codes))
+        row = {"scene": scene, "simulations": replays, "survivors": len(codes)}
         print(row, flush=True)
         report["design"].append(row)
         if not len(codes):

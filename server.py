@@ -1,12 +1,13 @@
 """Loopback-only sandbox. No hardware connections and no filesystem API."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 import json
 import mimetypes
-import sys
 import subprocess
+import sys
 import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
 from sim import geometry, trial
 
 ROOT = Path(__file__).parent / "dist"

@@ -254,9 +254,9 @@ function labels() {
 function results() {
   const rows = history[mode];
   el("save").disabled = el("clear").disabled = !rows.length;
-  const outcome = (r, v) => {
+  const outcome = (r, v, engaged) => {
     if (r.detected === false) return t.unseen;
-    if (r.color === "blue") return t.reject;
+    if (r.color === "blue" && !engaged) return t.reject;
     return t[v ? "success" : "failure"];
   };
   el("data").innerHTML = rows.length
@@ -277,9 +277,9 @@ function results() {
             " · " +
             t[r.sensor] +
             '</td><td class="a">' +
-            outcome(r, r.active) +
+            outcome(r, r.active, r.engaged) +
             '</td><td class="b">' +
-            outcome(r, r.fixed) +
+            outcome(r, r.fixed, r.fixedEngaged) +
             "</td><td>" +
             mm(r.lift) +
             "</td><td>" +
@@ -420,6 +420,7 @@ el("start").onclick = async () => {
       active: a.success,
       detected: data.detected ?? true,
       engaged: a.engaged,
+      fixedEngaged: b.engaged,
       fixed: b.success,
       lift: Math.max(0, a.frames.at(-1)[51] * 1000 - c.size),
       error: a.error,

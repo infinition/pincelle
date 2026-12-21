@@ -1,6 +1,7 @@
 """Binary threshold units. All coefficients are specified by hand."""
 
 from itertools import combinations
+
 import numpy as np
 
 # Columns: red contrast, aligned, near, bilateral touch, four previous outputs.

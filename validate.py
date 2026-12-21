@@ -1,13 +1,15 @@
 """Paired holdout. Run only after freezing docs/discovery.json."""
 
 import csv
+import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-import json
+
 import numpy as np
-from circuit import Sparse, RULES
+
+from circuit import RULES, Sparse
 from discover import PATH
-from sim import run, SIZES
+from sim import SIZES, run
 
 DOCS = Path(__file__).parent / "docs"
 CODE = json.loads(PATH.read_text())["code"]
@@ -29,7 +31,7 @@ def case(s):
     def trial(**kwargs):
         return run(size, r, p, record=False, **{"code": CODE, **kwargs})
 
-    row = dict(i=i, size=size, r=r, p=p)
+    row = {"i": i, "size": size, "r": r, "p": p}
     a = trial()
     row["selected"] = int(a["success"])
     row["manual"] = int(trial(code=None)["success"])
@@ -39,9 +41,9 @@ def case(s):
     row["random"] = int(trial(code=random_code)["success"])
     row["random_code"] = ".".join(map(str, random_code))
     for edge in EDGES:
-        row["cut_%d_%d" % edge] = int(trial(cut=edge)["success"])
+        row[f"cut_{edge[0]}_{edge[1]}"] = int(trial(cut=edge)["success"])
     for dx in [3, 6, 9, 15]:
-        row["bias_%d" % dx] = int(trial(dx=dx, dy=-dx * 2 / 3)["success"])
+        row[f"bias_{dx}"] = int(trial(dx=dx, dy=-dx * 2 / 3)["success"])
     # Five updates, then a different position with learning frozen.
     w = [0, 0]
     for _ in range(5):

@@ -1,11 +1,18 @@
 import unittest
+
 from sim import run, trial
 
 
 def setup(**kwargs):
-    return (
-        dict(size=18, r=0.218, p=0.18, dx=22, dy=-14, eta=0.5, weights=[0] * 2) | kwargs
-    )
+    return {
+        "size": 18,
+        "r": 0.218,
+        "p": 0.18,
+        "dx": 22,
+        "dy": -14,
+        "eta": 0.5,
+        "weights": [0] * 2,
+    } | kwargs
 
 
 class Learning(unittest.TestCase):
@@ -21,7 +28,7 @@ class Learning(unittest.TestCase):
         self.assertFalse(ref["success"])
         self.assertTrue(pair["active"]["success"])
         self.assertLess(pair["active"]["error"], 3)
-        elsewhere = trial(a | dict(p=-0.52, r=0.21, eta=0))["active"]
+        elsewhere = trial(a | {"p": -0.52, "r": 0.21, "eta": 0})["active"]
         self.assertTrue(elsewhere["success"])
         self.assertEqual(elsewhere["next"], a["weights"])
 
@@ -31,11 +38,11 @@ class Learning(unittest.TestCase):
 
     def test_input(self):
         for error in [
-            dict(dx=31),
-            dict(eta=-1),
-            dict(size=19),
-            dict(weights=[0]),
-            dict(p=float("nan")),
+            {"dx": 31},
+            {"eta": -1},
+            {"size": 19},
+            {"weights": [0]},
+            {"p": float("nan")},
         ]:
             with self.assertRaises(ValueError):
                 trial(setup(**error))

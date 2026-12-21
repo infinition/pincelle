@@ -3,9 +3,11 @@
 import base64
 import json
 import sys
-import numpy as np
+
 import mujoco as mj
-from sim import start, run, SIZES
+import numpy as np
+
+from sim import SIZES, run, start
 
 
 def detect(pixels, normalized=True):
@@ -51,7 +53,7 @@ def capture(size, r, p, color, normalized):
 
 
 def camera_test():
-    from validate import CODE, scenes, save, SEED
+    from validate import CODE, SEED, save, scenes
 
     for seed, normalized, name in [
         (SEED, False, "camera.csv"),
@@ -66,7 +68,7 @@ def camera_test():
                     if s != size:
                         continue
                     _, d = start(size, r, p)
-                    row = dict(i=i, size=size, r=r, p=p)
+                    row = {"i": i, "size": size, "r": r, "p": p}
                     for label in ("red", "blue"):
                         pixels = image(rr, model, d, label)
                         result = detect(pixels, normalized)
@@ -122,7 +124,7 @@ def camera_test():
 
 def occlusion_control():
     """Only alter the camera. The arm is still present in the physics world."""
-    from validate import CODE, scenes, save
+    from validate import CODE, save, scenes
 
     rows = []
     for size in SIZES:
@@ -137,14 +139,14 @@ def occlusion_control():
                     size, r, p, code=CODE, observation=result or EMPTY, record=False
                 )
                 rows.append(
-                    dict(
-                        i=i,
-                        size=size,
-                        r=r,
-                        p=p,
-                        visible=int(result is not None),
-                        lift=int(a["success"]),
-                    )
+                    {
+                        "i": i,
+                        "size": size,
+                        "r": r,
+                        "p": p,
+                        "visible": int(result is not None),
+                        "lift": int(a["success"]),
+                    }
                 )
     save(sorted(rows, key=lambda a: a["i"]), "occlusion.csv")
     print(sum(r["lift"] for r in rows))

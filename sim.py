@@ -1,14 +1,16 @@
 """SO-101 kinematics and world adapted from FluidHorizon (MIT, infinition)."""
 
-from pathlib import Path
+import json
 import subprocess
 import sys
-import json
+from functools import lru_cache
+from pathlib import Path
+
 import mujoco as mj
 import numpy as np
-from circuit import Reflex, Sparse
 from scipy.optimize import least_squares
-from functools import lru_cache
+
+from circuit import Reflex, Sparse
 
 MODEL = Path(__file__).resolve().parent / "model"
 AXIS = 0.0388353
@@ -193,18 +195,18 @@ def run(
     if error is None:
         error = wrist_error(d)
     updated = np.clip(weights + eta * error, -40, 40) if orient else np.asarray(weights)
-    return dict(
-        frames=frames,
-        phases=phases,
-        signals=signals,
-        sensors=sensors,
-        engaged=any(any(s[i] for i in [0, 1, 2, 4]) for s in signals),
-        lift=round(float(1000 * d.qpos[8] - size), 3),
-        success=held >= 12,
-        delta=error.round(3).tolist(),
-        error=round(float(np.linalg.norm(error)), 3),
-        next=updated.round(5).tolist(),
-    )
+    return {
+        "frames": frames,
+        "phases": phases,
+        "signals": signals,
+        "sensors": sensors,
+        "engaged": any(any(s[i] for i in [0, 1, 2, 4]) for s in signals),
+        "lift": round(float(1000 * d.qpos[8] - size), 3),
+        "success": held >= 12,
+        "delta": error.round(3).tolist(),
+        "error": round(float(np.linalg.norm(error)), 3),
+        "next": updated.round(5).tolist(),
+    }
 
 
 @lru_cache(maxsize=1)
@@ -272,23 +274,23 @@ def trial(settings):
             if sensor == "ideal"
             else capture(*vals[:3], color, sensor == "normalized")
         )
-        common = dict(color=color, observation=obs)
-        return dict(
-            active=run(*vals[:5], code=code, **common),
-            fixed=run(
+        common = {"color": color, "observation": obs}
+        return {
+            "active": run(*vals[:5], code=code, **common),
+            "fixed": run(
                 *vals[:5],
                 code=None if cut == "manual" else code,
                 cut=CUTS[cut],
                 **common,
             ),
-            detected=obs is None or any(obs[1]),
-            preview=preview,
-        )
+            "detected": obs is None or any(obs[1]),
+            "preview": preview,
+        }
     args = vals[:5]
-    return dict(
-        active=run(*args, a["weights"], a["eta"], code=code),
-        fixed=run(*args, code=code),
-    )
+    return {
+        "active": run(*args, a["weights"], a["eta"], code=code),
+        "fixed": run(*args, code=code),
+    }
 
 
 def geometry():
@@ -313,4 +315,4 @@ def geometry():
                 m.mesh(mid).name.startswith("sts"),
             ]
         )
-    return dict(meshes=meshes, parts=parts, home=pose(d)), data
+    return {"meshes": meshes, "parts": parts, "home": pose(d)}, data

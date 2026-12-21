@@ -1,9 +1,10 @@
 import json
 import unittest
+
 import numpy as np
 
 from circuit import RULES, Sparse
-from discover import PATH, filter_scene, DESIGN
+from discover import DESIGN, PATH, filter_scene
 from sim import run
 
 
