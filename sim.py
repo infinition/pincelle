@@ -3,7 +3,7 @@
 from pathlib import Path
 import mujoco as mj
 import numpy as np
-from circuit import Reflex
+from circuit import Reflex, Sparse
 from scipy.optimize import least_squares
 from functools import lru_cache
 
@@ -92,20 +92,33 @@ def contacts(m, d):
     )
 
 
-def run(size, r, p, dx=0, dy=0, weights=(0, 0), eta=0, cut="none", color="red"):
+def run(
+    size,
+    r,
+    p,
+    dx=0,
+    dy=0,
+    weights=(0, 0),
+    eta=0,
+    cut="none",
+    color="red",
+    *,
+    code=None,
+    record=True,
+):
     m, d = start(size, r, p)
-    frames = [pose(d)]
+    frames = [pose(d)] if record else []
+    sensors = []
     phases = []
     signals = []
     # Static colour opponent channel, ideal segmented observation.
     rgb = {"red": (1, 0.06, 0.02), "blue": (0.02, 0.3, 1)}[color]
-    brain = Reflex(cut)
-    orient = brain.step(rgb, False, False, 0)[0]
-    rad, pan = motor(sense(d, dx, dy) + weights) if orient else (HOME_RAD, HOME[0])
+    brain = Reflex(cut) if code is None else Sparse(code, cut)
+    rad, pan = motor(sense(d, dx, dy) + weights)
     x, h, a, j = HOME_RAD, 0.078, HOME[0], 0.65
     held = 0
     error = None
-    for _ in range(120):
+    for tick in range(1, 121):
         # Threshold units with recurrent excitation. No clock input, keyframes
         # or trajectory lookup. Their transient state dies with this episode.
         matched = (
@@ -118,22 +131,34 @@ def run(size, r, p, dx=0, dy=0, weights=(0, 0), eta=0, cut="none", color="red"):
         low = d.site("gripperframe").xpos[2] < 0.020
         touch = contacts(m, d)
         orient, lower, close, lift = brain.step(rgb, matched, low, touch)
+        sensors.append(
+            [
+                int(rgb[0] - 0.5 * (rgb[1] + rgb[2]) > 0.4),
+                int(matched),
+                int(low),
+                int(touch == 2),
+            ]
+        )
         if lower and error is None:
             error = wrist_error(d)
         # Position servo, with rate limits for the arm and jaw.
-        x += np.clip(rad - x, -0.003, 0.003)
-        a += np.clip(pan - a, -0.043, 0.043)
-        goal = 0.078 if lift or not (lower or close) else 0.012
+        if orient:
+            x += np.clip(rad - x, -0.003, 0.003)
+            a += np.clip(pan - a, -0.043, 0.043)
+        goal = 0.078 if lift or not lower else 0.012
         h += np.clip(goal - h, -0.0035, 0.0035)
         if close:
             j = max(0.12, j - 0.028)
+        else:
+            j = min(0.65, j + 0.028)
         q = ik(round(float(x), 6), round(float(h), 6)).copy()
         q[0] = a
         q[-1] = j
         d.ctrl[:] = q
         mj.mj_step(m, d, nstep=15)
         mj.mj_forward(m, d)
-        frames.append(pose(d))
+        if record:
+            frames.append(pose(d))
         contact = contacts(m, d)
         ok = contact > 0 and d.qpos[8] - size / 1000 > 0.04
         held = held + 1 if ok else 0
@@ -154,7 +179,7 @@ def run(size, r, p, dx=0, dy=0, weights=(0, 0), eta=0, cut="none", color="red"):
         if phases and phases[-1][0] == phase:
             phases[-1][1] += 1
         else:
-            phases.append([phase, len(frames) - 1])
+            phases.append([phase, tick])
     if error is None:
         error = wrist_error(d)
     updated = np.clip(weights + eta * error, -40, 40) if orient else np.asarray(weights)
@@ -162,6 +187,9 @@ def run(size, r, p, dx=0, dy=0, weights=(0, 0), eta=0, cut="none", color="red"):
         frames=frames,
         phases=phases,
         signals=signals,
+        sensors=sensors,
+        engaged=any(any(s[i] for i in [0, 1, 2, 4]) for s in signals),
+        lift=round(float(1000 * d.qpos[8] - size), 3),
         success=held >= 12,
         delta=error.round(3).tolist(),
         error=round(float(np.linalg.norm(error)), 3),

@@ -1,0 +1,100 @@
+{
+  "count": 194481,
+  "design": [
+    {
+      "scene": [
+        18,
+        0.206,
+        -0.5,
+        "blue"
+      ],
+      "simulations": 1,
+      "survivors": 130321
+    },
+    {
+      "scene": [
+        18,
+        0.218,
+        0.2,
+        "blue"
+      ],
+      "simulations": 1,
+      "survivors": 130321
+    },
+    {
+      "scene": [
+        18,
+        0.218,
+        0.2,
+        "red"
+      ],
+      "simulations": 211,
+      "survivors": 330
+    },
+    {
+      "scene": [
+        15,
+        0.192,
+        -0.72,
+        "red"
+      ],
+      "simulations": 8,
+      "survivors": 162
+    },
+    {
+      "scene": [
+        22,
+        0.233,
+        0.77,
+        "red"
+      ],
+      "simulations": 8,
+      "survivors": 20
+    },
+    {
+      "scene": [
+        18,
+        0.206,
+        -0.5,
+        "red"
+      ],
+      "simulations": 1,
+      "survivors": 20
+    }
+  ],
+  "edges": 7,
+  "ties": 1,
+  "code": [
+    1,
+    10,
+    6,
+    7
+  ],
+  "rules": [
+    [
+      [
+        0
+      ],
+      false
+    ],
+    [
+      [
+        0,
+        1
+      ],
+      true
+    ],
+    [
+      [
+        2
+      ],
+      true
+    ],
+    [
+      [
+        3
+      ],
+      false
+    ]
+  ]
+}
