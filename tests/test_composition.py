@@ -29,3 +29,38 @@ class Composition(unittest.TestCase):
         ]
         grouped, _ = filter_scene(candidates, scene)
         self.assertEqual(sorted(direct), sorted(grouped.tolist()))
+
+    def test_timing_and_controls(self):
+        from sim import trial
+
+        config = {
+            "size": 18,
+            "r": 0.218,
+            "p": 0.38,
+            "gr": 0.22,
+            "gp": -0.65,
+            "dx": 0,
+            "dy": 0,
+            "eta": 0.5,
+            "weights": [30, 30],
+            "mode": "place",
+            "color": "red",
+            "sensor": "ideal",
+            "cut": "clocked",
+        }
+        for cut in ("clocked", "graspOnly", "noOpen", "noRedirect"):
+            pair = trial({**config, "cut": cut})
+            a = pair["active"]
+            self.assertTrue(a["success"])
+            self.assertLess(a["lastTouch"], 35)
+            self.assertFalse(pair["fixed"]["success"])
+            self.assertEqual(len(a["frames"]), 181)
+            self.assertEqual(a["next"], [0.0, 0.0])
+        reference = trial({**config, "p": 0.2, "gr": 0.218, "gp": -0.55})
+        self.assertEqual(reference["active"]["frames"], reference["fixed"]["frames"])
+        blue = trial({**config, "color": "blue"})
+        self.assertFalse(blue["active"]["engaged"])
+        self.assertFalse(blue["active"]["success"])
+        for bad in [{"gp": 0.39}, {"gr": 0.3}, {"gp": float("nan")}, {"cut": "manual"}]:
+            with self.assertRaises(ValueError):
+                trial({**config, **bad})

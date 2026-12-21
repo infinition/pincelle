@@ -22,9 +22,13 @@ export async function makeView(root, move) {
   orbit.minDistance = 0.19;
   orbit.maxDistance = 1.4;
   orbit.enablePan = false;
+  let placing = false;
   function reset() {
     orbit.target.set(0.105, 0, 0.115);
-    camera.position.set(0.387, -0.7, 0.42);
+    if (placing) {
+      orbit.target.set(0.134, 0, 0.081);
+      camera.position.set(0.602, -0.382, 0.56);
+    } else camera.position.set(0.387, -0.7, 0.42);
     orbit.update();
   }
   reset();
@@ -83,6 +87,10 @@ export async function makeView(root, move) {
     o.position.z = 0.00015;
     return o;
   }
+  const pad = ring(0.0335, 0.0015, 0x55ffb4);
+  const disk = ring(0, 0.0335, 0x4affad);
+  disk.material.transparent = true;
+  disk.material.opacity = 0.22;
   const marker = ring(0.029, 0.0011, 0xff894f);
   const arc = new T.Line(
     new T.BufferGeometry().setFromPoints(
@@ -159,6 +167,20 @@ export async function makeView(root, move) {
     obj.quaternion.set(f[k + 4], f[k + 5], f[k + 6], f[k + 3]);
   }
   function show(a, b, c, ghost) {
+    if (placing !== (c.gr !== undefined)) {
+      placing = c.gr !== undefined;
+      reset();
+    }
+    pad.visible = disk.visible = placing;
+    if (pad.visible) {
+      const gr = c.gr - 0.0388353;
+      pad.position.set(
+        0.0388353 + gr * Math.cos(c.gp),
+        -gr * Math.sin(c.gp),
+        0.00022,
+      );
+      disk.position.copy(pad.position);
+    }
     const r = c.r - 0.0388353;
     marker.position.set(
       0.0388353 + r * Math.cos(c.p),

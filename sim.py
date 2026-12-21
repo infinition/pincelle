@@ -129,6 +129,7 @@ def run(
     observation=None,
     destination=None,
     wiring=(0, 0),
+    playback=None,
 ):
     m, d = start(size, r, p)
     frames = [pose(d)] if record else []
@@ -183,8 +184,9 @@ def run(
                     int(aligned(d, *target)),
                 ]
             )
-            redirect, release = gates.step(inputs[-1])
-            outputs.append(gates.state)
+            actions = gates.step(inputs[-1]) if playback is None else playback[tick - 1]
+            redirect, release = actions
+            outputs.append(actions)
             if redirect:
                 aim = target
             if release:
@@ -238,6 +240,13 @@ def run(
             if orient
             else "idle"
         )
+        if placing:
+            if release:
+                phase = "drop"
+            elif redirect and orient:
+                phase = "transport"
+            elif raised and not contact:
+                phase = "rested" if settled >= 12 else "returning"
         if phases and phases[-1][0] == phase:
             phases[-1][1] += 1
         else:
@@ -299,6 +308,51 @@ CUTS = {
 }
 
 
+@lru_cache(maxsize=1)
+def transfer_code():
+    report = json.loads((MODEL.parent / "docs/composition.json").read_text())
+    if report["grasp"] != selected():
+        raise ValueError
+    return report["code"]
+
+
+@lru_cache(maxsize=1)
+def replay_gates():
+    # Negative control: replay both gate signals from design scene one.
+    scene = json.loads((MODEL.parent / "docs/composition.json").read_text())["design"][
+        0
+    ]["scene"]
+    return run(
+        *scene[:3],
+        code=selected(),
+        record=False,
+        destination=scene[3:],
+        wiring=transfer_code(),
+    )["gates"]
+
+
+def transfer_options(a):
+    radius, pan = a["gr"], a["gp"]
+    if (
+        type(radius) not in (int, float)
+        or type(pan) not in (int, float)
+        or not 0.19 <= radius <= 0.235
+        or not -0.8 <= pan <= 0.8
+        or np.linalg.norm(xy(a["r"], a["p"]) - xy(radius, pan)) < 0.08
+    ):
+        raise ValueError
+    redirect, release = transfer_code()
+    controls = {
+        "graspOnly": (0, 0),
+        "noRedirect": (0, release),
+        "noOpen": (redirect, 0),
+        "clocked": (0, 0),
+    }
+    if a["cut"] not in controls:
+        raise ValueError
+    return (radius, pan), controls[a["cut"]]
+
+
 def trial(settings):
     a = settings
     vals = [a[k] for k in ["size", "r", "p", "dx", "dy", "eta"]] + a["weights"]
@@ -314,25 +368,41 @@ def trial(settings):
         )
     ):
         raise ValueError
-    if a.get("mode", "life") not in ("birth", "life"):
+    if a.get("mode", "life") not in ("birth", "life", "place"):
         raise ValueError
     code = selected()
-    if a.get("mode") == "birth":
+    placing = a.get("mode") == "place"
+    if a.get("mode") == "birth" or placing:
         sensor = a.get("sensor", "ideal")
         cut = a["cut"]
         color = a["color"]
         if (
-            cut not in CUTS
+            (not placing and cut not in CUTS)
             or color not in ("red", "blue")
             or sensor not in ("ideal", "raw", "normalized")
         ):
             raise ValueError
+        if placing:
+            destination, control = transfer_options(a)
         obs, preview = (
             (None, None)
             if sensor == "ideal"
             else capture(*vals[:3], color, sensor == "normalized")
         )
         common = {"color": color, "observation": obs}
+        if placing:
+            common.update(destination=destination, code=code)
+            return {
+                "active": run(*vals[:5], wiring=transfer_code(), **common),
+                "fixed": run(
+                    *vals[:5],
+                    wiring=control,
+                    playback=replay_gates() if cut == "clocked" else None,
+                    **common,
+                ),
+                "detected": obs is None or any(obs[1]),
+                "preview": preview,
+            }
         return {
             "active": run(*vals[:5], code=code, **common),
             "fixed": run(

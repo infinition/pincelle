@@ -23,7 +23,10 @@ const $ = (s) => document.querySelector(s);
 const el = (id) => $("#" + id);
 let language = localStorage.lang === "en" ? "en" : "fr";
 let t = language === "en" ? en : fr;
-let mode = "birth",
+let mode =
+    new URLSearchParams(location.search).get("mode") === "place"
+      ? "place"
+      : "birth",
   state = "waiting",
   view,
   clip,
@@ -44,6 +47,19 @@ const configs = {
     sensor: "normalized",
     color: "red",
   },
+  place: {
+    size: 18,
+    r: 0.218,
+    p: 0.38,
+    gr: 0.22,
+    gp: -0.65,
+    dx: 0,
+    dy: 0,
+    eta: 0,
+    cut: "clocked",
+    sensor: "normalized",
+    color: "red",
+  },
   life: {
     size: 18,
     r: 0.218,
@@ -56,8 +72,8 @@ const configs = {
     color: "red",
   },
 };
-let c = configs.birth;
-const history = { birth: [], life: [] };
+let c = configs[mode];
+const history = { birth: [], life: [], place: [] };
 let memory = JSON.parse(localStorage.getItem("correction") || "[0,0]");
 const num = (n, d = 0) =>
   n.toLocaleString(language, { maximumFractionDigits: d });
@@ -109,7 +125,8 @@ function slider(k, min, max, factor = 1) {
   );
 }
 function controls() {
-  let birth = mode === "birth";
+  const birth = mode !== "life",
+    placing = mode === "place";
   el("object").innerHTML =
     (birth
       ? '<div class="choices">' +
@@ -140,23 +157,27 @@ function controls() {
   el("params").innerHTML =
     slider("p", -80, 80, 100) +
     slider("r", 190, 235, 1000) +
-    slider("dx", -30, 30) +
-    slider("dy", -30, 30);
+    (placing
+      ? slider("gp", -80, 80, 100) + slider("gr", 190, 235, 1000)
+      : slider("dx", -30, 30) + slider("dy", -30, 30));
   el("options").innerHTML = birth
     ? '<label for="cut">' +
       t.cut +
       '</label><select id="cut">' +
-      [
-        "touch",
-        "near",
-        "vision",
-        "redGate",
-        "aligned",
-        "depthLoop",
-        "jawLoop",
-        "none",
-        "manual",
-      ]
+      (placing
+        ? ["clocked", "graspOnly", "noRedirect", "noOpen"]
+        : [
+            "touch",
+            "near",
+            "vision",
+            "redGate",
+            "aligned",
+            "depthLoop",
+            "jawLoop",
+            "none",
+            "manual",
+          ]
+      )
         .map((k) => '<option value="' + k + '">' + t[k] + "</option>")
         .join("") +
       "</select>"
@@ -174,7 +195,8 @@ function controls() {
     };
     displayMemory();
   }
-  el("explain").textContent = t[birth ? "explain" : "lifeInfo"];
+  el("explain").textContent =
+    t[placing ? c.cut + "Info" : birth ? "explain" : "lifeInfo"];
   document.querySelectorAll("aside input").forEach((input) => {
     input.oninput = () => {
       c[input.id] = input.value / input.dataset.factor;
@@ -188,8 +210,8 @@ function updateSliders() {
     let k = input.id;
     input.value = Math.round(c[k] * input.dataset.factor);
     el(k + "Out").textContent =
-      k === "p"
-        ? num((c.p * 180) / Math.PI) + t.deg
+      k === "p" || k === "gp"
+        ? num((c[k] * 180) / Math.PI) + t.deg
         : k === "eta"
           ? num(c.eta, 2)
           : mm(input.value * 1);
@@ -217,8 +239,10 @@ function labels() {
   document.title = t.brand + " · " + t.title;
   for (const k of ["brand", "subtitle", "lang", "robot", "tip", "clear"])
     el(k).textContent = t[k];
-  $("h1").textContent = t.title;
-  el("modes").innerHTML = pick("mode", ["birth", "life"], mode);
+  $("h1").textContent = mode === "place" ? t.pickPlace : t.title;
+  el("circuit").classList.toggle("placing", mode === "place");
+  el("tip").textContent = mode === "place" ? t.placeTip : t.tip;
+  el("modes").innerHTML = pick("mode", ["birth", "place", "life"], mode);
   for (const [k, i] of [
     ["arena", SlidersHorizontal],
     ["versus", GitCompareArrows],
@@ -229,7 +253,7 @@ function labels() {
   el("arena").innerHTML += '<button id="random"></button>';
   btn("random", "random", Shuffle, true);
   el("random").onclick = () =>
-    move(0.19 + Math.random() * 0.045, Math.random() * 1.6 - 0.8);
+    move(0.19 + Math.random() * 0.045, Math.random() * 1.6 - 0.8, true);
   for (const [id, i] of [
     ["ghost", Ghost],
     ["camera", Camera],
@@ -246,7 +270,7 @@ function labels() {
     "<h2>" +
     t.guide +
     "</h2>" +
-    [1, 2, 3, 4].map((i) => "<p>" + t["guide" + i] + "</p>").join("");
+    [1, 2, 3, 4, 5].map((i) => "<p>" + t["guide" + i] + "</p>").join("");
   controls();
   results();
   paint();
@@ -257,11 +281,13 @@ function results() {
   const outcome = (r, v, engaged) => {
     if (r.detected === false) return t.unseen;
     if (r.color === "blue" && !engaged) return t.reject;
-    return t[v ? "success" : "failure"];
+    return t[v ? (mode === "place" ? "placed" : "success") : "failure"];
   };
   el("data").innerHTML = rows.length
     ? "<table><thead><tr>" +
-      t.cols.map((v) => "<th>" + v + "</th>").join("") +
+      (mode === "place" ? t.placeCols : t.cols)
+        .map((v) => "<th>" + v + "</th>")
+        .join("") +
       "</tr></thead><tbody>" +
       rows
         .slice(-20)
@@ -281,16 +307,34 @@ function results() {
             '</td><td class="b">' +
             outcome(r, r.fixed, r.fixedEngaged) +
             "</td><td>" +
-            mm(r.lift) +
+            mm(mode === "place" ? r.distance : r.lift) +
             "</td><td>" +
-            (!r.engaged ? "∅" : mm(r.error)) +
+            (mode === "place"
+              ? mm(r.fixedDistance)
+              : !r.engaged
+                ? "∅"
+                : mm(r.error)) +
             "</td><td>" +
-            t[mode === "birth" ? r.cut : "fixed"] +
+            t[mode !== "life" ? r.cut : "fixed"] +
             "</td></tr>",
         )
         .join("") +
       "</tbody></table>"
     : "<p>" + t.empty + "</p>";
+}
+function tooClose() {
+  if (mode !== "place") return false;
+  const a = c.r - 0.0388353,
+    b = c.gr - 0.0388353;
+  return (
+    Math.hypot(
+      a * Math.cos(c.p) - b * Math.cos(c.gp),
+      a * Math.sin(c.p) - b * Math.sin(c.gp),
+    ) < 0.08
+  );
+}
+function lastFrame() {
+  return clip ? clip.active.frames.length - 1 : 0;
 }
 function paint() {
   const n = Math.floor(frame);
@@ -304,18 +348,27 @@ function paint() {
   el("state").textContent = t[state];
   el("phase").textContent = clip
     ? t[clip.active.phases.find((p) => p[1] >= n)[0]]
-    : mode === "birth"
+    : mode !== "life"
       ? t.zero
       : t.life;
   el("height").textContent =
     t.height + " " + mm(f ? Math.max(0, 1000 * f[51] - c.size) : 0);
   el("tip").hidden = !!clip;
+  el("time").max = lastFrame() || 120;
   el("time").disabled = !clip;
   el("time").value = n;
   el("stamp").textContent = num(n * 0.03, 2) + " " + t.sec;
   el("speed").textContent = num(speed, 2) + "×";
   el("tag").textContent =
-    t[mode === "birth" ? "tag" : c.eta ? "plastic" : "frozen"];
+    t[
+      mode === "place"
+        ? "combinedTag"
+        : mode === "birth"
+          ? "tag"
+          : c.eta
+            ? "plastic"
+            : "frozen"
+    ];
   const key =
     {
       live: "pause",
@@ -327,11 +380,31 @@ function paint() {
     key,
     state === "live" ? Pause : key === "replay" ? RotateCcw : Play,
   );
-  el("start").disabled = !view || state === "busy";
-  el("circuit").innerHTML = t.signal
+  el("start").disabled = !view || state === "busy" || tooClose();
+  if (mode === "place") {
+    el("explain").textContent = tooClose() ? t.tooClose : t[c.cut + "Info"];
+    el("explain").classList.toggle("a", tooClose());
+    if (clip && n === lastFrame())
+      el("state").textContent =
+        t[
+          clip.active.success
+            ? "placed"
+            : !clip.detected
+              ? "unseen"
+              : c.color === "blue"
+                ? "reject"
+                : "failure"
+        ];
+  } else el("explain").classList.remove("a");
+
+  const signal = (trace, i) =>
+    i < 5 ? trace?.signals[n - 1]?.[i] : trace?.gates[n - 1]?.[i - 5];
+  el("circuit").innerHTML = (
+    mode === "place" ? [...t.signal, ...t.placeSignal] : t.signal
+  )
     .map((s, i) => {
-      const on = clip?.active.signals[n - 1]?.[i],
-        other = clip?.fixed.signals[n - 1]?.[i];
+      const on = signal(clip?.active, i),
+        other = signal(clip?.fixed, i);
       return (
         (i ? icon(ArrowRight) : "") +
         '<div class="' +
@@ -354,9 +427,10 @@ function reset() {
   paint();
   updateSliders();
 }
-function move(r, p) {
+function move(r, p, randomized = false) {
   c.r = Math.max(0.19, Math.min(0.235, Math.round(r * 1000) / 1000));
   c.p = Math.max(-0.8, Math.min(0.8, Math.round(p * 100) / 100));
+  if (tooClose() && randomized) c.gp = c.p >= 0 ? -0.75 : 0.75;
   reset();
 }
 function play() {
@@ -364,9 +438,12 @@ function play() {
   let last = performance.now();
   function tick(now) {
     const prev = Math.floor(frame);
-    frame = Math.min(120, frame + (Math.min(100, now - last) * speed) / 30);
+    frame = Math.min(
+      lastFrame(),
+      frame + (Math.min(100, now - last) * speed) / 30,
+    );
     last = now;
-    if (frame >= 120) state = "end";
+    if (frame >= lastFrame()) state = "end";
     else raf = requestAnimationFrame(tick);
     if (Math.floor(frame) !== prev) paint();
   }
@@ -380,14 +457,14 @@ el("start").onclick = async () => {
     paint();
     return;
   }
-  if (clip && (state === "paused" || mode === "birth")) {
-    if (frame >= 120) frame = 0;
+  if (clip && (state === "paused" || mode !== "life")) {
+    if (frame >= lastFrame()) frame = 0;
     play();
     return;
   }
   reset();
   const token = version;
-  const query = { ...c, mode, weights: mode === "birth" ? [0, 0] : memory };
+  const query = { ...c, mode, weights: mode !== "life" ? [0, 0] : memory };
   state = "busy";
   paint();
   try {
@@ -425,6 +502,9 @@ el("start").onclick = async () => {
       lift: Math.max(0, a.frames.at(-1)[51] * 1000 - c.size),
       error: a.error,
       fixedError: b.error,
+      distance: a.distance,
+      fixedDistance: b.distance,
+      peak: a.peak,
       next: a.next.join("/"),
     });
     results();

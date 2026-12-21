@@ -63,6 +63,31 @@ try {
     page.click("#save"),
   ]);
   assert.equal(file.suggestedFilename(), "birth.csv");
+  await page.click("[data-v=place]");
+  await page.click("#start");
+  await page.waitForFunction(
+    () => document.querySelector("#time").value === "180",
+    null,
+    { timeout: 15000 },
+  );
+  assert.match(await page.locator("#data").innerText(), /Déposée\s+Échec/);
+  assert.equal(await page.locator("#circuit div").count(), 7);
+  await page.screenshot({ path: "docs/screenshots/place.png", fullPage: true });
+  await page.locator("#time").evaluate((e) => {
+    e.value = "82";
+    e.dispatchEvent(new Event("input"));
+  });
+  await page.waitForTimeout(300);
+  await page.screenshot({
+    path: "docs/screenshots/transfer.png",
+    fullPage: true,
+  });
+  await page.selectOption("#cut", "noOpen");
+  await page.locator("#gp").evaluate((e) => {
+    e.value = "38";
+    e.dispatchEvent(new Event("input"));
+  });
+  assert(await page.isDisabled("#start"));
   await page.click("[data-v=life]");
   await page.click("#start");
   await page.waitForSelector("tbody tr");
@@ -87,6 +112,10 @@ try {
     path: "docs/screenshots/mobile.png",
     fullPage: true,
   });
+  assert(
+    await page.evaluate(() => document.documentElement.scrollWidth <= 390),
+  );
+  await page.click("[data-v=place]");
   assert(
     await page.evaluate(() => document.documentElement.scrollWidth <= 390),
   );

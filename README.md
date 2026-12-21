@@ -14,6 +14,8 @@ SO-101 · sensorimotor reflexes in MuJoCo
 
 ## English
 
+[Transfer mode](http://127.0.0.1:8766/?mode=place) reuses the frozen grasp circuit. Searching 1,849 pairs of rules selected three additional connections for redirecting and releasing. On [96 new scenes](docs/composition_holdout.csv), feedback achieved 96 transfers with exact positions and 80 using a simulated camera. Replaying only the two new commands at fixed times achieved 44 with exact positions. The destination is supplied.
+
 Can a simulated arm grasp a red ball on first exposure? Run **First grasp**. Disable one connection on the cyan control. Drag the ball to a new location. Use blue to check rejection. Set visual offsets to +15 and -10 mm to test sensitivity.
 
 Install Node 24, npm and uv. Run `npm ci`, then `npm start`. Open [the sandbox](http://127.0.0.1:8766). On macOS open Pincelle.command. Build with `npm run build`. Run `npm test` and `uv run python benchmark.py`. With Chrome and the server running, use `npm run smoke`.
@@ -27,6 +29,8 @@ Independent project. No affiliation with TheRobotStudio or Google DeepMind. Orig
 
 <a id="francais"></a>
 ## Français
+
+[Mode Dépôt](http://127.0.0.1:8766/?mode=place) · [Protocole, câblage et résultats](docs/composition.md). Le bras réutilise le circuit de saisie et apprend par sélection hors ligne à coordonner deux commandes supplémentaires, redirection et ouverture.
 
 Le bras peut-il saisir une balle rouge dès la naissance ? Lance **Premier geste**. Coupe une connexion du témoin cyan. Déplace la balle et teste son inhibition avec la bleue. Règle les décalages visuels à +15 et -10 mm pour mesurer la sensibilité du circuit.
 
@@ -45,6 +49,8 @@ uv run python discover.py
 uv run python validate.py
 uv run python camera.py
 uv run python camera.py --occlusion
+uv run python compose_search.py
+uv run python validate_composition.py
 ```
 
 OpenGL is required for camera tests. Les tests de la caméra nécessitent OpenGL. Le script benchmark.py concerne uniquement la référence manuelle.

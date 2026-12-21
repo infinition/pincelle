@@ -50,7 +50,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_json(config)
         if self.path == "/mesh":
             return self.reply(200, mesh, "application/octet-stream")
-        file = ROOT / ("index.html" if self.path == "/" else self.path[1:])
+        path = self.path.partition("?")[0]
+        file = ROOT / ("index.html" if path == "/" else path[1:])
         if file.parent != ROOT or not file.is_file():
             return self.reply(404)
         self.reply(
