@@ -5,7 +5,7 @@
 
 SO-101 · sensorimotor reflexes in MuJoCo
 
-![License](https://img.shields.io/badge/license-MIT-green) ![Platform](https://img.shields.io/badge/platform-local_web-blue) ![Runtime](https://img.shields.io/badge/Python-3.12-blue) ![CI](https://img.shields.io/badge/CI-local-lightgrey) ![Release](https://img.shields.io/badge/release-prototype-orange)
+![License](https://img.shields.io/badge/license-MIT-green) ![Platform](https://img.shields.io/badge/platform-local_web-blue) ![Runtime](https://img.shields.io/badge/Python-3.12-blue) [![CI](https://github.com/infinition/pincelle/actions/workflows/ci.yml/badge.svg)](https://github.com/infinition/pincelle/actions/workflows/ci.yml) ![Release](https://img.shields.io/badge/release-prototype-orange)
 
 [English](#english) | [Français](#francais)
 </div>
